@@ -1,0 +1,51 @@
+# 复制本文件为 pipeline_config.yaml 后按实际环境填写
+
+ssh:
+  host: "YOUR_HOST"
+  port: 22
+  username: "YOUR_USER"
+  password: "YOUR_PASSWORD"
+  timeout: 30
+
+remote:
+  work_dir: "/opt/m0/VLM_MODEL/vlm_eval"
+  model_path: "/opt/m0/VLM_MODEL/vlm_model"
+  data_root: "/opt/update/vlm_bag"
+
+local:
+  results_dir: "./results"
+  human_labels_xlsx: "/home/im/vlm_eval/human_labels.xlsx"
+  dataset_root: "/VLM/03_png"
+
+modules:
+  base_path: "/home/im/vlm_eval/modules/vlm_model"
+
+inference:
+  model_type: "qwen3_vl"
+  libvlm_infer_path: "./build/examples/llm/libvlm_infer.so"
+  vlm_infer_test_path: "./build/examples/llm/vlm_infer_test"
+  plugin_path: "./build"
+  enable_eagle: false
+  max_tokens: 32
+  img_input: "stitching"
+
+rosbag_extract:
+  script_path: "/home/im/vlm_eval/exact_bag_png_mutil_process_slave01.py"
+  work_dir: "/home/im/vlm_eval"
+  bag_root: "/VLM/02_bags"
+  output_dir: "/VLM/03_png"
+  threads: 8
+  use_lidar_timestamp: true
+  lidar_topic: "/sensor/lidar_ml/multi_scan"
+
+prompts:
+  rb_0125_v8:
+    name: "施工占道+团雾检测 (JSON字典)"
+    type: "lrb"
+    text: "任务：分析输入图片，识别2类场景：施工区域、团雾。仅输出标准JSON。"
+
+datasets:
+  sample_10bags:
+    description: "示例数据集"
+    data_paths:
+      - "EXAMPLE_BAG_1"

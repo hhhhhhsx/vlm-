@@ -1,0 +1,1087 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VLM 评测系统</title>
+    <link rel="stylesheet" href="css/style.css">
+    <!-- Chart.js CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+</head>
+<body>
+    <!-- 头部导航 -->
+    <header class="header">
+        <div class="header-content">
+            <div class="logo">VLM 评测系统</div>
+            <nav class="nav-tabs">
+                <button class="nav-tab active" data-tab="config">配置面板</button>
+                <button class="nav-tab" data-tab="tasks">任务列表</button>
+                <button class="nav-tab" data-tab="batch">批量调度</button>
+                <button class="nav-tab" data-tab="storage">域控空间</button>
+                <button class="nav-tab" data-tab="extract">Bag提取器</button>
+                <button class="nav-tab" data-tab="prompt">Prompt管理</button>
+                <button class="nav-tab" data-tab="calc">指标计算器</button>
+            </nav>
+            <div class="connection-status">
+                <div class="connection-item">
+                    <span class="status-dot" id="host-connection-dot"></span>
+                    <span id="host-connection-text">上位机连接检测中...</span>
+                </div>
+                <div class="connection-item">
+                    <span class="status-dot" id="ipd-connection-dot"></span>
+                    <span id="ipd-connection-text">IPD域控连接检测中...</span>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- 主布局 -->
+    <div class="main-container">
+        <!-- 侧边栏 - 配置表单 -->
+        <aside class="sidebar">
+            <h2 class="sidebar-title">评测配置</h2>
+            
+            <!-- 引擎配置 -->
+            <div class="config-section" id="section-engine">
+                <div class="config-section-header" onclick="app.toggleSection('section-engine')">
+                    <span class="config-section-title">引擎配置</span>
+                    <span class="config-section-toggle">▼</span>
+                </div>
+                <div class="config-section-body">
+                    <div class="form-group">
+                        <label class="form-label">LLM 引擎 <span class="required">*</span></label>
+                        <select id="llm-select" class="form-select">
+                            <option value="">加载中...</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">VIT 引擎 <span class="required">*</span></label>
+                        <select id="vit-select" class="form-select">
+                            <option value="">加载中...</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 数据配置 -->
+            <div class="config-section" id="section-data">
+                <div class="config-section-header" onclick="app.toggleSection('section-data')">
+                    <span class="config-section-title">数据配置</span>
+                    <span class="config-section-toggle">▼</span>
+                </div>
+                <div class="config-section-body">
+                    <div class="form-group">
+                        <label class="form-label">测试数据集 <span class="required">*</span></label>
+                        <div class="radio-group" style="margin-bottom: 6px;">
+                            <label class="radio-item">
+                                <input type="radio" name="dataset-mode" value="memory" checked>
+                                <span>记忆模式</span>
+                            </label>
+                            <label class="radio-item">
+                                <input type="radio" name="dataset-mode" value="manual">
+                                <span>手动选择</span>
+                            </label>
+                        </div>
+                        <div id="memory-dataset-panel">
+                            <div id="memory-dataset-label" class="dataset-mode-hint">暂无历史记录</div>
+                        </div>
+                        <div id="manual-dataset-panel" style="display: none;">
+                            <div class="dataset-mode-hint" style="background: #E3F2FD; color: #1565C0;">可直接在此选择 Bag</div>
+                            <div id="selected-bags-summary" style="margin-top: 4px; font-size: 11px; color: var(--text-secondary);">已选择 0 个 Bag</div>
+                            <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px; margin-bottom:6px;">
+                                <span id="manual-bag-count-label" style="font-size: 12px; color: var(--text-secondary);">加载中...</span>
+                                <div style="display:flex; gap:6px;">
+                                    <button class="btn-sm btn-secondary" id="manual-select-all-bags-btn">全选</button>
+                                    <button class="btn-sm btn-secondary" id="manual-deselect-all-bags-btn">取消</button>
+                                </div>
+                            </div>
+                            <div class="bag-search-container" style="margin-top:0;">
+                                <input type="text" id="manual-bag-search-input" class="bag-search-input" placeholder="搜索 Bag 名称...">
+                                <div class="bag-search-bar">
+                                    <span id="manual-bag-search-status" class="bag-search-status"></span>
+                                    <button class="btn-sm btn-primary" id="manual-select-search-results-btn" style="display: none;">选中搜索结果</button>
+                                </div>
+                            </div>
+                            <div id="manual-scene-list" class="scene-list" style="max-height: 280px; overflow-y: auto;">
+                                <div class="empty-message">加载中...</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 提示词配置 -->
+            <div class="config-section" id="section-prompt">
+                <div class="config-section-header" onclick="app.toggleSection('section-prompt')">
+                    <span class="config-section-title">提示词配置</span>
+                    <span class="config-section-toggle">▼</span>
+                </div>
+                <div class="config-section-body">
+                    <div class="form-group">
+                        <label class="form-label">类型 <span class="required">*</span></label>
+                        <div class="radio-group">
+                            <label class="radio-item">
+                                <input type="radio" name="prompt-type" value="xl" checked>
+                                <span>关键词</span>
+                            </label>
+                            <label class="radio-item">
+                                <input type="radio" name="prompt-type" value="lrb">
+                                <span>字典</span>
+                            </label>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">版本 <span class="required">*</span></label>
+                        <div style="display:flex; gap:6px; align-items:center;">
+                            <select id="prompt-select" class="form-select" style="flex:1;">
+                                <option value="">请先选择类型...</option>
+                            </select>
+                            <button type="button" class="btn btn-secondary btn-sm" onclick="app.showAddPromptModal()" title="新增提示词">+</button>
+                        </div>
+                        <div id="prompt-preview" class="prompt-preview" style="display:none; margin-top:8px; padding:10px 12px; background:linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%); border-radius:6px; font-size:11px; color:#475569; max-height:100px; overflow-y:auto; white-space:pre-wrap; word-break:break-word; border:1px solid #e2e8f0; font-family:'PingFang SC','Microsoft YaHei',-apple-system,BlinkMacSystemFont,sans-serif; line-height:1.5;"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 采样配置 -->
+            <div class="config-section" id="section-sample">
+                <div class="config-section-header" onclick="app.toggleSection('section-sample')">
+                    <span class="config-section-title">采样配置</span>
+                    <span class="config-section-toggle">▼</span>
+                </div>
+                <div class="config-section-body">
+                    <div class="form-group">
+                        <label class="form-label">抽帧间隔</label>
+                        <input type="number" id="sample-interval" class="form-input" value="1.0" min="0.1" step="0.1">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">抽帧模式</label>
+                        <select id="sample-mode" class="form-select">
+                            <option value="time">按时间间隔 (秒)</option>
+                            <option value="frame">按帧数间隔</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Max Tokens</label>
+                        <input type="number" id="max-tokens" class="form-input" value="128" min="1" max="2048" step="1">
+                        <div class="form-hint">模型输出的最大 token 数量</div>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">图像输入模式</label>
+                        <select id="img-input" class="form-select">
+                            <option value="stitching">stitching (拼接)</option>
+                            <option value="front_wide">front_wide (前广角)</option>
+                            <option value="front_far">front_far (前远视)</option>
+                        </select>
+                        <div class="form-hint">选择图像输入的相机模式</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 操作按钮 -->
+            <div class="btn-group" style="margin-top:16px;">
+                <button class="btn btn-primary" id="create-task-btn" style="flex:1;">创建任务</button>
+                <button class="btn btn-secondary" id="reset-form-btn">重置</button>
+            </div>
+
+            <!-- 任务创建进度 -->
+            <div id="task-progress-container" class="task-progress-container" style="display: none;">
+                <div class="progress-header">
+                    <span id="task-progress-title">正在创建任务...</span>
+                    <span id="task-progress-percent">0%</span>
+                </div>
+                <div class="progress-bar-bg">
+                    <div class="progress-bar-fill" id="task-progress-bar" style="width: 0%;"></div>
+                </div>
+                <div class="progress-message" id="task-progress-message">准备中...</div>
+            </div>
+        </aside>
+
+        <!-- 主内容区 -->
+        <main class="main-content">
+            <!-- Tab: 配置面板 -->
+            <div class="tab-content active" id="config-tab">
+                <!-- Bag 选择器 (手动模式时显示) -->
+                <div class="card" id="bag-browser-card" style="display: none;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                        <h3 class="card-title" style="margin-bottom: 0;">Bag 选择器</h3>
+                        <div style="display: flex; align-items: center; gap: 12px;">
+                            <span id="bag-count-label" style="font-size: 13px; color: var(--text-secondary);">加载中...</span>
+                            <button class="btn-sm btn-secondary" id="select-all-bags-btn">全选</button>
+                            <button class="btn-sm btn-secondary" id="deselect-all-bags-btn">取消全选</button>
+                        </div>
+                    </div>
+                    <!-- 搜索控件 -->
+                    <div class="bag-search-container">
+                        <input type="text" id="bag-search-input" class="bag-search-input" placeholder="搜索 Bag 名称...">
+                        <div class="bag-search-bar">
+                            <span id="bag-search-status" class="bag-search-status"></span>
+                            <button class="btn-sm btn-primary" id="select-search-results-btn" style="display: none;">选中所有搜索结果</button>
+                        </div>
+                    </div>
+                    <div id="scene-list" class="scene-list">
+                        <div class="empty-message">加载中...</div>
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- Tab: 任务列表 -->
+            <div class="tab-content" id="tasks-tab">
+                <!-- 任务列表容器 -->
+                <div id="task-list-container">
+                    <div class="task-list-header">
+                        <h2 class="task-list-title">评测任务列表</h2>
+                        <div class="task-list-actions">
+                            <input type="text" id="task-search-input" class="form-input task-search-input" placeholder="搜索任务ID / 引擎 / 提示词">
+                            <select id="task-status-filter" class="form-select task-status-filter">
+                                <option value="all">全部状态</option>
+                                <option value="created">已创建</option>
+                                <option value="inferencing">推理中</option>
+                                <option value="processing">处理中</option>
+                                <option value="completed">已完成</option>
+                                <option value="failed">失败</option>
+                                <option value="stopped">已停止</option>
+                            </select>
+                            <label class="task-auto-refresh-label">
+                                <input type="checkbox" id="task-auto-refresh" checked>
+                                <span>自动刷新</span>
+                            </label>
+                            <button class="btn btn-secondary" id="task-group-toggle-btn">按状态分组</button>
+                            <button class="btn btn-secondary" id="batch-process-btn">批量后处理</button>
+                            <button class="btn btn-danger" id="batch-stop-btn">批量停止</button>
+                            <button class="btn btn-secondary" id="refresh-list-btn">刷新列表</button>
+                        </div>
+                    </div>
+                    <div class="task-list-meta">
+                        <span id="task-list-summary">共 0 条任务</span>
+                        <span id="task-last-refresh">最近更新: -</span>
+                    </div>
+                    <div class="task-batch-progress" id="task-batch-progress" style="display:none;">
+                        <div class="task-batch-progress-head">
+                            <span id="task-batch-progress-title">批量操作进度</span>
+                            <span id="task-batch-progress-count">0 / 0</span>
+                        </div>
+                        <div class="progress-bar">
+                            <div class="progress-bar-fill" id="task-batch-progress-fill" style="width:0%"></div>
+                        </div>
+                        <div class="task-batch-progress-log" id="task-batch-progress-log">等待开始...</div>
+                    </div>
+                    <div class="task-cards" id="task-cards-container">
+                        <div class="empty-message">加载中...</div>
+                    </div>
+                </div>
+
+                <!-- 任务详情面板 -->
+                <div class="task-detail" id="task-detail">
+                    <div class="detail-header">
+                        <h2 class="detail-title">任务详情: <span id="detail-task-id">-</span></h2>
+                        <div>
+                            <button class="btn btn-secondary" id="back-to-list-btn">返回列表</button>
+                            <button class="btn btn-primary" onclick="app.downloadTask(app.currentTaskId)">下载结果</button>
+                        </div>
+                    </div>
+
+                    <!-- 基本信息 -->
+                    <div class="card">
+                        <h3 class="card-title">基本信息</h3>
+                        <div class="info-grid">
+                            <div class="info-item">
+                                <div class="info-label">模型</div>
+                                <div class="info-value" id="detail-model">-</div>
+                            </div>
+                            <div class="info-item">
+                                <div class="info-label">提示词类型</div>
+                                <div class="info-value" id="detail-prompt-type">-</div>
+                            </div>
+                            <div class="info-item">
+                                <div class="info-label">状态</div>
+                                <div class="info-value" id="detail-status">-</div>
+                            </div>
+                            <div class="info-item">
+                                <div class="info-label">创建时间</div>
+                                <div class="info-value" id="detail-timestamp">-</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 评测指标 (双栏并排) -->
+                    <div class="metrics-dual-panel">
+                    <div class="card metrics-panel-card">
+                        <h3 class="card-title">Frame 级评测 (全量帧)</h3>
+                        <div class="metrics-grid">
+                            <div class="metric-card">
+                                <div class="metric-value" id="frame-accuracy">-</div>
+                                <div class="metric-label">准确率</div>
+                            </div>
+                            <div class="metric-card">
+                                <div class="metric-value" id="frame-precision">-</div>
+                                <div class="metric-label">精确率</div>
+                            </div>
+                            <div class="metric-card">
+                                <div class="metric-value" id="frame-recall">-</div>
+                                <div class="metric-label">召回率</div>
+                            </div>
+                            <div class="metric-card">
+                                <div class="metric-value" id="frame-fpr">-</div>
+                                <div class="metric-label">误检率</div>
+                            </div>
+                            <div class="metric-card">
+                                <div class="metric-value" id="frame-fnr">-</div>
+                                <div class="metric-label">漏检率</div>
+                            </div>
+                        </div>
+                        <div class="confusion-grid">
+                            <div class="confusion-item tp">
+                                <div class="confusion-value" id="frame-tp">-</div>
+                                <div class="confusion-label">TP (真阳性)</div>
+                            </div>
+                            <div class="confusion-item tn">
+                                <div class="confusion-value" id="frame-tn">-</div>
+                                <div class="confusion-label">TN (真阴性)</div>
+                            </div>
+                            <div class="confusion-item fp">
+                                <div class="confusion-value" id="frame-fp">-</div>
+                                <div class="confusion-label">FP (误检)</div>
+                            </div>
+                            <div class="confusion-item fn">
+                                <div class="confusion-value" id="frame-fn">-</div>
+                                <div class="confusion-label">FN (漏检)</div>
+                            </div>
+                            <div class="confusion-item skip">
+                                <div class="confusion-value" id="frame-skip">-</div>
+                                <div class="confusion-label">Skip (跳过)</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="card metrics-panel-card">
+                        <h3 class="card-title">Bag 级评测 (抽帧聚合)</h3>
+                        <div class="metrics-grid">
+                            <div class="metric-card">
+                                <div class="metric-value" id="bag-accuracy">-</div>
+                                <div class="metric-label">准确率</div>
+                            </div>
+                            <div class="metric-card">
+                                <div class="metric-value" id="bag-precision">-</div>
+                                <div class="metric-label">精确率</div>
+                            </div>
+                            <div class="metric-card">
+                                <div class="metric-value" id="bag-recall">-</div>
+                                <div class="metric-label">召回率</div>
+                            </div>
+                            <div class="metric-card">
+                                <div class="metric-value" id="bag-fpr">-</div>
+                                <div class="metric-label">误检率</div>
+                            </div>
+                            <div class="metric-card">
+                                <div class="metric-value" id="bag-fnr">-</div>
+                                <div class="metric-label">漏检率</div>
+                            </div>
+                        </div>
+                        <div class="confusion-grid">
+                            <div class="confusion-item tp">
+                                <div class="confusion-value" id="bag-tp">-</div>
+                                <div class="confusion-label">TP (真阳性)</div>
+                            </div>
+                            <div class="confusion-item tn">
+                                <div class="confusion-value" id="bag-tn">-</div>
+                                <div class="confusion-label">TN (真阴性)</div>
+                            </div>
+                            <div class="confusion-item fp">
+                                <div class="confusion-value" id="bag-fp">-</div>
+                                <div class="confusion-label">FP (误检)</div>
+                            </div>
+                            <div class="confusion-item fn">
+                                <div class="confusion-value" id="bag-fn">-</div>
+                                <div class="confusion-label">FN (漏检)</div>
+                            </div>
+                        </div>
+                    </div>
+                    </div>
+
+                    <!-- 图表可视化 -->
+                    <div class="card">
+                        <h3 class="card-title">图表可视化</h3>
+                        <div class="chart-tabs">
+                            <button class="chart-tab active" data-chart="bar">指标柱状图</button>
+                            <button class="chart-tab" data-chart="pie">混淆矩阵饼图</button>
+                        </div>
+                        <div class="chart-panel active" id="bar-chart-panel">
+                            <canvas id="metrics-bar-chart"></canvas>
+                        </div>
+                        <div class="chart-panel" id="pie-chart-panel">
+                            <canvas id="confusion-pie-chart"></canvas>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tab: Bag提取器 -->
+            <div class="tab-content" id="extract-tab">
+                <div class="page-header">
+                    <h2 class="page-title">Bag 提取器</h2>
+                    <p class="page-subtitle">从本地或目录批量提取图片并实时查看日志。</p>
+                </div>
+                <div class="extract-container">
+                    <!-- 左侧：Bag选择器 -->
+                    <div class="extract-selector-panel">
+                        <div class="card">
+                            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                                <h3 class="card-title" style="margin-bottom: 0;">BAG 选择器</h3>
+                                <div style="display: flex; align-items: center; gap: 12px;">
+                                    <span id="extract-bag-count" style="font-size: 13px; color: var(--text-secondary);">加载中...</span>
+                                    <button class="btn-sm btn-secondary" id="refresh-extract-tree-btn">刷新</button>
+                                </div>
+                            </div>
+                            <!-- 搜索框 -->
+                            <div class="bag-search-container">
+                                <input type="text" id="extract-search-input" class="bag-search-input" placeholder="搜索 Bag 名称...">
+                            </div>
+                            <!-- 目录树 -->
+                            <div id="extract-tree-container" class="scene-list" style="max-height: 400px; overflow-y: auto;">
+                                <div class="empty-message">点击刷新加载目录...</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 右侧：配置和进度 -->
+                    <div class="extract-config-panel">
+                        <!-- 配置卡片 -->
+                        <div class="card">
+                            <h3 class="card-title">提取配置</h3>
+                            
+                            <!-- 模式选择 -->
+                            <div class="form-group">
+                                <label class="form-label">解析模式</label>
+                                <select id="extract-mode" class="form-select">
+                                    <option value="single">单个 Bag 文件</option>
+                                    <option value="batch">批量 (整个文件夹)</option>
+                                </select>
+                                <div class="form-hint">
+                                    单个模式: 从左侧选择 Bag 目录<br>
+                                    批量模式: 选择包含多个 Bag 的父目录
+                                </div>
+                            </div>
+
+                            <!-- 已选路径显示 -->
+                            <div class="form-group">
+                                <label class="form-label">已选路径</label>
+                                <input type="text" id="extract-path" class="form-input" placeholder="点击左侧目录树选择..." readonly>
+                            </div>
+
+                            <!-- 提交按钮 -->
+                            <div class="btn-group">
+                                <button class="btn btn-primary" id="start-extract-btn">开始提取</button>
+                            </div>
+                        </div>
+
+                        <!-- 进度卡片 -->
+                        <div class="card" style="margin-top: 16px;">
+                            <div class="progress-header">
+                                <h3 class="card-title">提取进度</h3>
+                                <div class="progress-actions">
+                                    <span class="status-badge" id="extract-status-badge" style="background:#E0E0E020;color:#757575">未启动</span>
+                                    <button class="btn btn-sm btn-danger" id="stop-extract-btn" style="display:none">停止</button>
+                                </div>
+                            </div>
+                            <div class="progress-info" id="extract-progress-info" style="display:none">
+                                <div class="progress-item">
+                                    <span class="progress-label">任务ID:</span>
+                                    <span class="progress-value" id="extract-task-id">-</span>
+                                </div>
+                                <div class="progress-item">
+                                    <span class="progress-label">进度:</span>
+                                    <span class="progress-value" id="extract-progress-text">-</span>
+                                </div>
+                            </div>
+                            <div class="log-viewer-container">
+                                <label class="form-label">实时日志</label>
+                                <pre id="extract-log-output" class="log-viewer">[等待任务启动...]</pre>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tab: 批量调度 -->
+            <div class="tab-content" id="batch-tab">
+                <div class="page-header">
+                    <h2 class="page-title">批量调度</h2>
+                    <p class="page-subtitle">按配置生成执行计划，并管理批量队列与域控数据。</p>
+                </div>
+                <div class="batch-container">
+                    <!-- 左侧配置面板 -->
+                    <div class="batch-config-panel">
+                        <div class="card">
+                            <h3 class="card-title">批量任务配置</h3>
+                            
+                            <!-- 引擎选择 -->
+                            <div class="form-group">
+                                <label class="form-label">LLM 引擎 <span class="required">*</span></label>
+                                <select id="batch-llm-select" class="form-select">
+                                    <option value="">请选择 LLM 引擎...</option>
+                                </select>
+                            </div>
+                            
+                            <div class="form-group">
+                                <label class="form-label">VIT 引擎 <span class="required">*</span></label>
+                                <select id="batch-vit-select" class="form-select">
+                                    <option value="">请选择 VIT 引擎...</option>
+                                </select>
+                            </div>
+
+                            <div class="form-group">
+                                <label class="checkbox-item">
+                                    <input type="checkbox" id="batch-enable-model-combo">
+                                    <span>启用多模型版本组合（LLM × VIT）</span>
+                                </label>
+                                <div id="batch-model-combo-panel" style="display:none; margin-top:10px;">
+                                    <div class="form-group" style="margin-bottom:10px;">
+                                        <label class="form-label">LLM 多选</label>
+                                        <div id="batch-llm-multi-list" class="prompts-checkbox-list">
+                                            <div class="loading-hint">加载中...</div>
+                                        </div>
+                                    </div>
+                                    <div class="form-group" style="margin-bottom:0;">
+                                        <label class="form-label">VIT 多选</label>
+                                        <div id="batch-vit-multi-list" class="prompts-checkbox-list">
+                                            <div class="loading-hint">加载中...</div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="form-group">
+                                <label class="form-label">图像输入模式</label>
+                                <select id="batch-img-input" class="form-select">
+                                    <option value="stitching" selected>stitching (拼接)</option>
+                                    <option value="front_wide">front_wide (前广角)</option>
+                                    <option value="front_far">front_far (前远视)</option>
+                                </select>
+                            </div>
+                            
+                            <!-- Bag 选择 -->
+                            <div class="form-group">
+                                <label class="form-label">
+                                    Bag 选择 <span class="required">*</span>
+                                    <span id="batch-bag-count" style="margin-left:8px;font-weight:normal;color:var(--text-secondary);">已选 0 个</span>
+                                </label>
+                                <div class="bag-search-container">
+                                    <input type="text" id="batch-bag-search" class="bag-search-input" placeholder="搜索 Bag（支持空格分隔多关键词）...">
+                                    <div class="bag-search-bar">
+                                        <span id="batch-search-status" class="bag-search-status"></span>
+                                        <button type="button" id="batch-select-search-btn" class="btn btn-sm btn-primary" style="display:none;" onclick="batchScheduler.selectAllSearchResults()">选中搜索结果</button>
+                                    </div>
+                                </div>
+                                <div id="batch-bag-tree" class="scene-list" style="max-height:200px;">
+                                    <div class="loading-hint">加载中...</div>
+                                </div>
+                            </div>
+                            
+                            <!-- 提示词多选 -->
+                            <div class="form-group">
+                                <label class="form-label">
+                                    提示词选择 (多选) <span class="required">*</span>
+                                    <span id="batch-prompt-count" style="margin-left:8px;font-weight:normal;color:var(--text-secondary);">已选 0 个</span>
+                                </label>
+                                <div id="batch-prompts-list" class="prompts-checkbox-list">
+                                    <div class="loading-hint">加载中...</div>
+                                </div>
+                            </div>
+                            
+                            <!-- 分批策略 -->
+                            <div class="form-group">
+                                <label class="form-label">分批策略</label>
+                                <div class="radio-group">
+                                    <label class="radio-item">
+                                        <input type="radio" name="batch-strategy" value="by_space" checked>
+                                        <span>按空间自适应</span>
+                                    </label>
+                                    <label class="radio-item">
+                                        <input type="radio" name="batch-strategy" value="by_count">
+                                        <span>按数量固定</span>
+                                    </label>
+                                </div>
+                                <div id="batch-count-config" style="display:none; margin-top:8px;">
+                                    <label style="font-size:12px;color:var(--text-secondary);">每批 Bag 数量:</label>
+                                    <input type="number" id="batch-per-count" class="form-input" value="10" min="1" max="100" style="width:80px;margin-left:8px;">
+                                </div>
+                            </div>
+                            
+                            <!-- 其他选项 -->
+                            <div class="form-group">
+                                <label class="checkbox-item">
+                                    <input type="checkbox" id="batch-auto-cleanup" checked>
+                                    <span>自动清理已完成批次的数据</span>
+                                </label>
+                                <label class="checkbox-item">
+                                    <input type="checkbox" id="batch-auto-postprocess" checked>
+                                    <span>每个子任务推理完成后自动后处理</span>
+                                </label>
+                            </div>
+
+                            <div class="batch-action-bar">
+                                <button class="btn btn-secondary" id="batch-preview-btn" onclick="batchScheduler.previewPlan()">预览分批</button>
+                                <button class="btn btn-primary" id="batch-create-btn" onclick="batchScheduler.createBatch()">创建批量任务</button>
+                            </div>
+                            <div id="batch-create-progress" style="display:none; margin-top:8px; font-size:12px; color:var(--text-secondary);"></div>
+                        </div>
+                    </div>
+                    
+                    <!-- 右侧预览与控制 -->
+                    <div class="batch-preview-panel">
+                        <div class="card">
+                            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                                <h3 class="card-title" style="margin-bottom:0;">右侧预览</h3>
+                                <button class="btn btn-secondary btn-sm" onclick="app.switchTab('storage')">打开域控空间页</button>
+                            </div>
+                            <div class="form-hint">预览区域默认折叠，仅在点击“预览分批”后展开。</div>
+                        </div>
+
+                        <div id="batch-preview-result-panel" style="display:none;">
+                            <div class="card collapsible-card" id="batch-space-card">
+                                <h3 class="card-title">
+                                    域控空间
+                                    <button class="collapse-toggle-btn" onclick="batchScheduler.togglePreviewCard('batch-space-card', this)">折叠</button>
+                                </h3>
+                                <div class="card-collapsible-body">
+                                    <div id="batch-space-info">
+                                        <div class="loading-hint">点击“预览分批”查看空间信息</div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="card collapsible-card" id="batch-plan-card">
+                                <h3 class="card-title">
+                                    执行计划预览
+                                    <button class="collapse-toggle-btn" onclick="batchScheduler.togglePreviewCard('batch-plan-card', this)">折叠</button>
+                                </h3>
+                                <div class="card-collapsible-body">
+                                    <div id="batch-preview-stats" style="margin-bottom:12px;">
+                                        <div class="loading-hint">配置完成后点击“预览分批”</div>
+                                    </div>
+                                    <div id="batch-plan-list" style="max-height:250px;overflow-y:auto;">
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <!-- 批量任务列表 -->
+                        <div class="card" style="margin-top:20px;">
+                            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+                                <h3 class="card-title" style="margin-bottom:0;">批量任务队列</h3>
+                                <button class="btn btn-secondary btn-sm" onclick="batchScheduler.refreshBatchList()">刷新</button>
+                            </div>
+                            <div id="batch-queue-list">
+                                <div class="empty-hint">暂无批量任务</div>
+                            </div>
+                        </div>
+                        
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tab: 域控空间 -->
+            <div class="tab-content" id="storage-tab">
+                <div class="page-header">
+                    <h2 class="page-title">域控空间管理</h2>
+                    <p class="page-subtitle">查看当前域控空间、最近一次批量规划，并管理域控 Bag 数据。</p>
+                </div>
+                <div class="storage-page-grid">
+                    <div class="card">
+                        <h3 class="card-title">当前域控空间</h3>
+                        <div id="storage-space-info">
+                            <div class="loading-hint">点击“刷新空间”或在批量页点击“预览分批”后查看。</div>
+                        </div>
+                    </div>
+                    <div class="card">
+                        <h3 class="card-title">最近批量规划</h3>
+                        <div id="storage-preview-stats" style="margin-bottom:12px;">
+                            <div class="loading-hint">暂未生成规划，先到“批量调度”点击“预览分批”。</div>
+                        </div>
+                        <div id="storage-plan-list" style="max-height:300px;overflow-y:auto;"></div>
+                    </div>
+                </div>
+                <div class="card" style="margin-top:20px;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;gap:8px;flex-wrap:wrap;">
+                        <h3 class="card-title" style="margin-bottom:0;">域控数据管理</h3>
+                        <div style="display:flex;gap:8px;">
+                            <button class="btn btn-secondary btn-sm" onclick="batchScheduler.refreshStorageSpaceOnly()">刷新空间</button>
+                            <button class="btn btn-secondary btn-sm" onclick="batchScheduler.refreshStorageBags()">刷新列表</button>
+                            <button class="btn btn-danger btn-sm" onclick="batchScheduler.deleteSelectedBags()" id="delete-bags-btn" disabled>删除选中</button>
+                        </div>
+                    </div>
+                    <div id="storage-bags-info" style="margin-bottom:12px;font-size:13px;color:var(--text-secondary);">
+                        点击“刷新列表”查看域控数据
+                    </div>
+                    <div id="storage-bags-list" style="max-height:420px;overflow-y:auto;"></div>
+                </div>
+            </div>
+
+            <!-- Tab: 指标计算器 -->
+            <div class="tab-content" id="calc-tab">
+                <div class="page-header">
+                    <h2 class="page-title">指标计算器</h2>
+                    <p class="page-subtitle">输入混淆矩阵快速计算 Accuracy、Recall、F1 等指标。</p>
+                </div>
+                <div class="calc-layout">
+                    <div class="card calc-input-card">
+                        <h3 class="card-title">输入区域</h3>
+                        <p class="calc-intro">输入混淆矩阵的 TP / FP / TN / FN 值，自动计算各项评测指标。</p>
+                        <div class="calc-input-grid">
+                            <div class="form-group" style="margin-bottom:0;">
+                                <label class="form-label">TP (标注是 / 预测是)</label>
+                                <input type="number" id="calc-tp" class="form-input" value="0" min="0" step="1">
+                            </div>
+                            <div class="form-group" style="margin-bottom:0;">
+                                <label class="form-label">FP (标注否 / 预测是)</label>
+                                <input type="number" id="calc-fp" class="form-input" value="0" min="0" step="1">
+                            </div>
+                            <div class="form-group" style="margin-bottom:0;">
+                                <label class="form-label">TN (标注否 / 预测否)</label>
+                                <input type="number" id="calc-tn" class="form-input" value="0" min="0" step="1">
+                            </div>
+                            <div class="form-group" style="margin-bottom:0;">
+                                <label class="form-label">FN (标注是 / 预测否)</label>
+                                <input type="number" id="calc-fn" class="form-input" value="0" min="0" step="1">
+                            </div>
+                        </div>
+                        <div class="calc-actions">
+                            <button class="btn btn-primary" onclick="app.calcMetrics()">计算指标</button>
+                            <button class="btn btn-secondary" onclick="app.resetCalc()">清空</button>
+                        </div>
+                        <div class="calc-formula">
+                            <strong>公式说明:</strong><br>
+                            准确率 = (TP + TN) / (TP + FP + TN + FN)<br>
+                            精确率 = TP / (TP + FP)<br>
+                            召回率 = TP / (TP + FN)<br>
+                            F1-Score = 2 * Precision * Recall / (Precision + Recall)<br>
+                            误检率 = FP / (FP + TN)<br>
+                            漏检率 = FN / (TP + FN)
+                        </div>
+                    </div>
+                    <div class="card calc-result-card">
+                        <h3 class="card-title">计算结果</h3>
+                        <div id="calc-results" style="display: none;">
+                            <div class="metrics-grid">
+                                <div class="metric-card">
+                                    <div class="metric-value" id="calc-accuracy">-</div>
+                                    <div class="metric-label">准确率 (Accuracy)</div>
+                                </div>
+                                <div class="metric-card">
+                                    <div class="metric-value" id="calc-precision">-</div>
+                                    <div class="metric-label">精确率 (Precision)</div>
+                                </div>
+                                <div class="metric-card">
+                                    <div class="metric-value" id="calc-recall">-</div>
+                                    <div class="metric-label">召回率 (Recall)</div>
+                                </div>
+                                <div class="metric-card">
+                                    <div class="metric-value" id="calc-f1">-</div>
+                                    <div class="metric-label">F1-Score</div>
+                                </div>
+                                <div class="metric-card">
+                                    <div class="metric-value" id="calc-fpr">-</div>
+                                    <div class="metric-label">误检率 (FPR)</div>
+                                </div>
+                                <div class="metric-card">
+                                    <div class="metric-value" id="calc-fnr">-</div>
+                                    <div class="metric-label">漏检率 (FNR)</div>
+                                </div>
+                            </div>
+                        </div>
+                        <div id="calc-empty" class="empty-message">输入数值后点击“计算指标”查看结果</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="tab-content" id="prompt-tab">
+                <div class="page-header">
+                    <h2 class="page-title">Prompt 管理</h2>
+                    <p class="page-subtitle">统一维护提示词版本，支持检索、编辑与删除。</p>
+                </div>
+                <div class="card">
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:16px;">
+                        <h3 class="card-title" style="margin-bottom:0;">Prompt 版本管理</h3>
+                        <div style="display:flex; gap:8px;">
+                            <button class="btn btn-secondary btn-sm" id="prompt-refresh-btn">刷新</button>
+                            <button class="btn btn-primary btn-sm" id="prompt-create-btn">新增提示词</button>
+                        </div>
+                    </div>
+                    <div class="prompt-manager-toolbar">
+                        <div class="radio-group">
+                            <label class="radio-item">
+                                <input type="radio" name="prompt-mgr-type" value="all" checked>
+                                <span>全部</span>
+                            </label>
+                            <label class="radio-item">
+                                <input type="radio" name="prompt-mgr-type" value="xl">
+                                <span>关键词 (xl)</span>
+                            </label>
+                            <label class="radio-item">
+                                <input type="radio" name="prompt-mgr-type" value="lrb">
+                                <span>字典 (lrb)</span>
+                            </label>
+                        </div>
+                        <input type="text" id="prompt-mgr-search" class="form-input" placeholder="按 Key 或名称搜索..." style="max-width:320px;">
+                    </div>
+                    <div id="prompt-manager-count" class="form-hint" style="margin-top:8px;">共 0 条</div>
+                    <div class="prompt-manager-table-wrap">
+                        <table class="prompt-manager-table">
+                            <thead>
+                                <tr>
+                                    <th>Key</th>
+                                    <th>名称</th>
+                                    <th>类型</th>
+                                    <th>内容预览</th>
+                                    <th>操作</th>
+                                </tr>
+                            </thead>
+                            <tbody id="prompt-manager-tbody">
+                                <tr>
+                                    <td colspan="5" class="prompt-empty-cell">加载中...</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Toast 消息 -->
+    <div class="toast" id="toast"></div>
+
+    <!-- 推理/处理进度弹窗 -->
+    <div class="modal-overlay" id="progress-modal" style="display:none;">
+        <div class="modal-content progress-modal-content">
+            <div class="modal-header">
+                <h3 id="progress-modal-title">推理进度</h3>
+                <button class="modal-close" onclick="app.closeProgressModal()">&times;</button>
+            </div>
+            
+            <!-- 状态卡片 -->
+            <div class="progress-status-card">
+                <div class="progress-status-left">
+                    <span class="status-badge status-badge-lg" id="progress-status-badge">检测中...</span>
+                </div>
+                <div class="progress-status-right">
+                    <span id="progress-info" class="progress-info-text"></span>
+                </div>
+            </div>
+            
+            <!-- 日志区域 -->
+            <div class="progress-log-section">
+                <div class="progress-log-header">
+                    <span class="progress-log-title">实时日志</span>
+                    <span class="progress-log-hint">自动滚动到底部</span>
+                </div>
+                <div class="modal-log" id="progress-log-container">
+                    <pre id="progress-log-content">加载中...</pre>
+                </div>
+            </div>
+            
+            <!-- 底部操作栏 -->
+            <div class="modal-footer">
+                <label class="auto-refresh-label">
+                    <input type="checkbox" id="progress-auto-refresh" checked>
+                    <span>自动刷新 (5秒)</span>
+                </label>
+                <div class="modal-footer-actions">
+                    <button class="btn btn-secondary btn-sm" onclick="app.refreshProgress()">手动刷新</button>
+                    <button class="btn btn-primary btn-sm" onclick="app.closeProgressModal()">关闭</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="edit-prompt-modal" style="display:none;">
+        <div class="modal-content" style="width:620px;">
+            <div class="modal-header">
+                <h3>编辑提示词模板</h3>
+                <button class="modal-close" id="close-edit-prompt-btn">&times;</button>
+            </div>
+            <div style="padding:20px;">
+                <div class="form-group">
+                    <label class="form-label">Key (唯一标识) <span class="required">*</span></label>
+                    <input type="text" id="edit-prompt-key" class="form-input">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">名称</label>
+                    <input type="text" id="edit-prompt-name" class="form-input">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">类型 <span class="required">*</span></label>
+                    <div class="radio-group">
+                        <label class="radio-item">
+                            <input type="radio" name="edit-prompt-type" value="xl">
+                            <span>关键词 (xl)</span>
+                        </label>
+                        <label class="radio-item">
+                            <input type="radio" name="edit-prompt-type" value="lrb">
+                            <span>字典 (lrb)</span>
+                        </label>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">提示词内容 <span class="required">*</span></label>
+                    <textarea id="edit-prompt-text" class="form-textarea" rows="8"></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" id="cancel-edit-prompt-btn">取消</button>
+                <button class="btn btn-primary" id="save-edit-prompt-btn">保存修改</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 新增提示词弹窗 -->
+    <div class="modal-overlay" id="add-prompt-modal" style="display:none;">
+        <div class="modal-content" style="width:560px;">
+            <div class="modal-header">
+                <h3>新增提示词模板</h3>
+                <button class="modal-close" onclick="app.closeAddPromptModal()">&times;</button>
+            </div>
+            <div style="padding:20px;">
+                <div class="form-group">
+                    <label class="form-label">Key (唯一标识) <span class="required">*</span></label>
+                    <input type="text" id="new-prompt-key" class="form-input" placeholder="如: xl_20260301_v1">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">名称</label>
+                    <input type="text" id="new-prompt-name" class="form-input" placeholder="如: 施工场景检测 v1">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">类型 <span class="required">*</span></label>
+                    <div class="radio-group">
+                        <label class="radio-item">
+                            <input type="radio" name="new-prompt-type" value="xl" checked>
+                            <span>关键词 (xl)</span>
+                        </label>
+                        <label class="radio-item">
+                            <input type="radio" name="new-prompt-type" value="lrb">
+                            <span>字典 (lrb)</span>
+                        </label>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">提示词内容 <span class="required">*</span></label>
+                    <textarea id="new-prompt-text" class="form-textarea" rows="6" placeholder="输入提示词内容，支持换行..."></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" onclick="app.closeAddPromptModal()">取消</button>
+                <button class="btn btn-primary" onclick="app.saveNewPrompt()">保存</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="confirm-modal" style="display:none;">
+        <div class="modal-content confirm-modal-content">
+            <div class="modal-header">
+                <div class="modal-title-group">
+                    <span class="modal-icon">⚠️</span>
+                    <h3 id="confirm-modal-title">请确认操作</h3>
+                </div>
+                <button class="modal-close" id="confirm-modal-close">&times;</button>
+            </div>
+            <div class="confirm-modal-body">
+                <p id="confirm-modal-message"></p>
+            </div>
+            <div class="modal-footer">
+                <div></div>
+                <div class="modal-footer-actions">
+                    <button class="btn btn-secondary" id="confirm-modal-cancel">取消</button>
+                    <button class="btn btn-primary" id="confirm-modal-ok">确定</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 批量任务详情弹窗 -->
+    <div class="modal-overlay" id="batch-detail-modal" style="display:none;">
+        <div class="modal-content" style="width:700px; max-height:85vh;">
+            <div class="modal-header">
+                <h3 id="batch-detail-title">批量任务详情</h3>
+                <button class="modal-close" onclick="batchScheduler.closeBatchDetailModal()">&times;</button>
+            </div>
+            
+            <!-- 任务概览 -->
+            <div class="batch-detail-overview">
+                <div class="batch-detail-info">
+                    <span class="batch-detail-id" id="batch-detail-id">-</span>
+                    <span class="status-badge" id="batch-detail-status">-</span>
+                </div>
+                <div class="batch-detail-stats">
+                    <div class="stat-item">
+                        <span class="stat-value" id="batch-detail-completed">0</span>
+                        <span class="stat-label">已完成</span>
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-value" id="batch-detail-total">0</span>
+                        <span class="stat-label">总任务</span>
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-value" id="batch-detail-failed">0</span>
+                        <span class="stat-label">失败</span>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- 当前任务进度 -->
+            <div class="batch-current-task" id="batch-current-task-section" style="display:none;">
+                <div class="current-task-header">当前任务进度</div>
+                <div class="current-task-stages">
+                    <div class="stage-item" id="stage-transfer">
+                        <div class="stage-icon">1</div>
+                        <div class="stage-info">
+                            <div class="stage-name">数据传输</div>
+                            <div class="stage-status" id="stage-transfer-status">等待中</div>
+                        </div>
+                    </div>
+                    <div class="stage-connector"></div>
+                    <div class="stage-item" id="stage-inference">
+                        <div class="stage-icon">2</div>
+                        <div class="stage-info">
+                            <div class="stage-name">模型推理</div>
+                            <div class="stage-status" id="stage-inference-status">等待中</div>
+                        </div>
+                    </div>
+                    <div class="stage-connector"></div>
+                    <div class="stage-item" id="stage-process">
+                        <div class="stage-icon">3</div>
+                        <div class="stage-info">
+                            <div class="stage-name">结果处理</div>
+                            <div class="stage-status" id="stage-process-status">等待中</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="current-task-info" id="batch-current-task-info"></div>
+            </div>
+            
+            <!-- 执行计划列表 -->
+            <div class="batch-plan-section">
+                <div class="batch-plan-header">执行计划</div>
+                <div class="batch-plan-list" id="batch-detail-plan-list"></div>
+            </div>
+            
+            <!-- 底部操作 -->
+            <div class="modal-footer">
+                <div class="batch-detail-time" id="batch-detail-time">-</div>
+                <div class="modal-footer-actions">
+                    <button class="btn btn-secondary btn-sm" onclick="batchScheduler.refreshBatchDetail()">刷新</button>
+                    <button class="btn btn-primary btn-sm" onclick="batchScheduler.closeBatchDetailModal()">关闭</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- JS 脚本 -->
+    <script src="js/config.js"></script>
+    <script src="js/api.js"></script>
+    <script src="js/chart.js"></script>
+    <script src="js/batch_scheduler.js"></script>
+    <script src="js/app.js"></script>
+</body>
+</html>
