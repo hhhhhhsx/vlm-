@@ -12,9 +12,9 @@ import select
 import time
 import os
 
-HOST = "10.182.99.70"
-USER = "im"
-PASS = " "
+HOST = os.environ.get("SSH_HOST", "10.182.99.70")
+USER = os.environ.get("SSH_USER", "im")
+PASS = os.environ.get("SSH_PASS", "").strip()
 LOCAL_PORT = int(os.environ.get("LOCAL_PORT", "5000"))
 REMOTE_PORT = 5000
 CONNECT_TIMEOUT = 10
@@ -74,8 +74,15 @@ def run_tunnel_once():
     client = paramiko.SSHClient()
     client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
     
+    connect_kwargs = {
+        "hostname": HOST,
+        "username": USER,
+        "timeout": CONNECT_TIMEOUT,
+    }
+    if PASS:
+        connect_kwargs["password"] = PASS
     try:
-        client.connect(HOST, username=USER, password=PASS, timeout=CONNECT_TIMEOUT)
+        client.connect(**connect_kwargs)
     except Exception as e:
         print(f"SSH 连接失败: {e}")
         return False
